@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Smash The Tiles</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+:root {
+  --bg1:#0f2027;
+  --bg2:#203a43;
+  --bg3:#2c5364;
+  --ui:#f1faee;
+  --accent:#a8dadc;
+  --warn:#ffd166;
+}
+
+* {
+  box-sizing: border-box;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  margin: 0;
+  height: 100vh;
+  background: linear-gradient(135deg,var(--bg1),var(--bg2),var(--bg3));
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-family: "Segoe UI", Arial, sans-serif;
+  color: var(--ui);
+}
+
+#game {
+  width: 360px;
+  height: 640px;
+  background: rgba(0,0,0,0.35);
+  border-radius: 26px;
+  padding: 16px;
+  box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+  position: relative;
+  overflow: hidden;
+}
+
+#top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 15px;
+  margin-bottom: 6px;
+}
+
+#combo {
+  text-align: center;
+  font-size: 18px;
+  color: var(--warn);
+  height: 22px;
+}
+
+#playArea {
+  position: relative;
+  width: 100%;
+  height: calc(100% - 70px);
+}
+
+/* TILE */
+.tile {
+  position: absolute;
+  width: 90px;
+  height: 90px;
+  border-radius: 18px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-size: 26px;
+  cursor: pointer;
+  animation: pop 0.15s ease-out;
+}
+
+/* SKINS */
+.skin-dark { background:#111; }
+.skin-neon { background:linear-gradient(135deg,#00f5d4,#4361ee); }
+.skin-glass {
+  background:rgba(255,255,255,0.15);
+  backdrop-filter: blur(8px);
+}
+.skin-gold {
+  background:linear-gradient(135deg,#ffd166,#ff9f1c);
+}
+
+.bad {
+  background:#e63946 !important;
+}
+
+/* WARNING GLOW */
+.warning {
+  box-shadow: 0 0 20px var(--warn);
+  animation: pulse 0.5s infinite alternate;
+}
+
+@keyframes pulse {
+  from { transform: scale(1); }
+  to { transform: scale(1.08); }
+}
+
+/* RED FADE */
+.fade {
+  animation: fadeOut 0.4s forwards;
+}
+
+@keyframes fadeOut {
+  to { opacity:0; transform: scale(0.6); }
+}
+
+@keyframes pop {
+  from { transform: scale(0.6); opacity:0; }
+  to { transform: scale(1); opacity:1; }
+}
+
+#gameOver {
+  position:absolute;
+  inset:0;
+  background:rgba(0,0,0,0.75);
+  display:none;
+  flex-direction:column;
+  justify-content:center;
+  align-items:center;
+  text-align:center;
+}
+
+button {
+  margin-top:15px;
+  padding:12px 26px;
+  border:none;
+  border-radius:20px;
+  font-size:16px;
+  cursor:pointer;
+  background:var(--accent);
+}
+</style>
+</head>
+
+<body>
+
+<div id="game">
+  <div id="top">
+    <div>Score: <span id="score">0</span></div>
+    <div>⏱️ <span id="time">30</span>s</div>
+    <div>🏆 <span id="high">0</span></div>
+  </div>
+
+  <div id="combo"></div>
+  <div id="playArea"></div>
+
+  <div id="gameOver">
+    <h2>Game Over</h2>
+    <p>Score: <span id="finalScore"></span></p>
+    <p>High Score: <span id="finalHigh"></span></p>
+    <button onclick="restart()">Restart</button>
+  </div>
+</div>
+
+<!-- SOUNDS -->
+<audio id="tap" src="https://assets.mixkit.co/active_storage/sfx/2568/2568-preview.mp3"></audio>
+<audio id="fail" src="https://assets.mixkit.co/active_storage/sfx/1084/1084-preview.mp3"></audio>
+
+<script>
+const playArea = document.getElementById("playArea");
+const scoreEl = document.getElementById("score");
+const highEl = document.getElementById("high");
+const timeEl = document.getElementById("time");
+const comboEl = document.getElementById("combo");
+const gameOverEl = document.getElementById("gameOver");
+const finalScoreEl = document.getElementById("finalScore");
+const finalHighEl = document.getElementById("finalHigh");
+
+const tapSound = document.getElementById("tap");
+const failSound = document.getElementById("fail");
+
+const skins = ["skin-dark","skin-neon","skin-glass","skin-gold"];
+
+let score = 0;
+let combo = 0;
+let speed = 1000;
+let time = 30;
+let gameActive = true;
+
+let highScore = localStorage.getItem("smashHigh") || 0;
+highEl.textContent = highScore;
+
+function spawnTile() {
+  if (!gameActive) return;
+
+  const tile = document.createElement("div");
+  const isBad = Math.random() < 0.25;
+  let clicked = false;
+
+  tile.className = "tile " + (isBad ? "bad" : skins[Math.floor(Math.random()*skins.length)]);
+  tile.style.left = Math.random() * (playArea.clientWidth - 90) + "px";
+  tile.style.top = Math.random() * (playArea.clientHeight - 90) + "px";
+
+  tile.addEventListener("click", () => {
+    if (!gameActive || clicked) return;
+    clicked = true;
+
+    if (isBad) {
+      endGame();
+    } else {
+      score++;
+      combo++;
+      speed *= 0.95;
+      scoreEl.textContent = score;
+      comboEl.textContent = combo >= 3 ? "🔥 Combo x" + combo : "";
+      tapSound.currentTime = 0;
+      tapSound.play();
+      tile.remove();
+      setTimeout(spawnTile, speed);
+    }
+  });
+
+  playArea.appendChild(tile);
+
+  /* 🟥 RED TILE: fade then continue */
+  if (isBad) {
+    setTimeout(() => {
+      if (!gameActive) return;
+      tile.classList.add("fade");
+      setTimeout(() => {
+        tile.remove();
+        spawnTile();
+      }, 400);
+    }, speed);
+    return;
+  }
+
+  /* ⚠️ WARNING GLOW */
+  setTimeout(() => {
+    if (!clicked && playArea.contains(tile)) {
+      tile.classList.add("warning");
+    }
+  }, speed * 0.7);
+
+  /* ⏳ SAFE TILE TIMEOUT */
+  setTimeout(() => {
+    if (!clicked && playArea.contains(tile)) {
+      endGame();
+    }
+  }, speed);
+}
+
+function startTimer() {
+  const timer = setInterval(() => {
+    if (!gameActive) return clearInterval(timer);
+    time--;
+    timeEl.textContent = time;
+    if (time <= 0) endGame();
+  }, 1000);
+}
+
+function endGame() {
+  if (!gameActive) return;
+  gameActive = false;
+  failSound.play();
+
+  finalScoreEl.textContent = score;
+  if (score > highScore) {
+    highScore = score;
+    localStorage.setItem("smashHigh", score);
+  }
+  finalHighEl.textContent = highScore;
+  gameOverEl.style.display = "flex";
+}
+
+function restart() {
+  score = 0;
+  combo = 0;
+  speed = 1000;
+  time = 30;
+  gameActive = true;
+
+  scoreEl.textContent = 0;
+  comboEl.textContent = "";
+  timeEl.textContent = time;
+  gameOverEl.style.display = "none";
+  playArea.innerHTML = "";
+
+  spawnTile();
+  startTimer();
+}
+
+spawnTile();
+startTimer();
+</script>
+
+</body>
+</html>
